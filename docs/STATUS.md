@@ -33,3 +33,21 @@ What is in the build, what is simplified, and what is not there yet.
 - Uploading your own walk-up music (entrance music is generated)
 - Online daily leaderboard (scores and share text are ready for one)
 - Individual faces, more hair styles, more batting and pitching captures
+
+## Career audit
+
+1,000 complete computer-played careers on the 0.1.0 career code (seeds 1000-1499 and 2000-2499): no errors, and every career reached retirement.
+
+| Result | Value |
+| --- | --- |
+| Drafted / went to college | 91% / 37% |
+| Reached the majors | 54% |
+| 10+ major-league seasons | 22% |
+| Hall of Fame | 4.7% |
+| Median major-league ERA, K/9, BB/9 | 4.11, 8.5, 2.5 |
+| Retirement age, median / oldest | 33 / 41 |
+| Career highs | 552 saves, 3,351 strikeouts, 218 wins |
+
+Watch in tuning: ground-ball pitchers reach the majors less often (39%, others 53-60%), and breaking-ball pitchers have the best results (3.41 ERA).
+
+Not yet tested: real phones, physical controllers, or frame rate on real hardware.
