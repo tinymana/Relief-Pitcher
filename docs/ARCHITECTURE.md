@@ -43,3 +43,7 @@ A career is plain JSON including RNG state, written after each stop. Loading mid
 ## Athletes
 
 `tools/assets` builds the meshes and retargets motion capture offline. At runtime one shader colours uniforms, numbers, faces and stripes in rest space, so 180 teams need no textures.
+
+## Defense on screen
+
+`src/sim/fielding.ts` decides each play. `src/render/plan.ts` turns it into timed legs for all nine defenders (pure, tested in `tests/fielding.test.ts`), and `view.ts` performs them.

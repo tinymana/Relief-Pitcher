@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 (2026-12-25)
+
+- Fielding rebuilt. Each defender's chance on his feet and chance laying out are worked out separately, and the right man takes the ball. Dives fell from 48% of plays to about 3%; ground-ball outs rose from 46% to about 67%
+- All nine defenders have a job on every ball: field it, cover a bag, take the throw, cut it off or back up. The pitcher and catcher field too
+- New dives, get-ups, glove reaches, bobbles and double-play turns; the ball travels hand to glove
+- Camera follows the fielder and the ball together, and stays with the throw
+- Younger levels field worse than the majors
+- Runners go through first and peel off when they are out; fixed white gloves
+
 ## 0.1.1 (2026-12-25)
 
 - Throwing is now hold and release: hold to wind up, let go as the marker reaches the line. Two taps still work. The bar shows how early or late you were, in milliseconds

@@ -48,6 +48,8 @@ What is in the build, what is simplified, and what is not there yet.
 | Retirement age, median / oldest | 33 / 41 |
 | Career highs | 552 saves, 3,351 strikeouts, 218 wins |
 
+After the 0.1.2 fielding rebuild, a 120-career check gave no errors, 58% reaching the majors, 3.3% Hall of Fame and a 3.74 median ERA. The full 1,000 has not been repeated.
+
 Watch in tuning: ground-ball pitchers reach the majors less often (39%, others 53-60%), and breaking-ball pitchers have the best results (3.41 ERA).
 
 Not yet tested: real phones, physical controllers, or frame rate on real hardware.
