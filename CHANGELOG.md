@@ -6,6 +6,7 @@
 - Three rising beats lead into the release, and the windup is a little longer (1.25 s)
 - Releases are timed between screen refreshes, not rounded to the next frame
 - Fixed broken pinstripes, dotted seams, stray collar lines and hair showing through caps
+- Updates show up on the next load instead of up to ten minutes later
 - Shin guards follow the knee; hair fades at the neck
 - Ball is drawn at real size on pitches and much smaller on batted balls; pitch markers are smaller
 
