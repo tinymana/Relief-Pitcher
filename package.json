@@ -1,0 +1,31 @@
+{
+  "name": "relief",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "RELIEF — a baseball pitching career game by Tiny Mana Studios",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "sim:careers": "vite-node tools/sim-careers.ts",
+    "sim:balance": "vite-node tools/sim-balance.ts"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/saira-extra-condensed": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "fake-indexeddb": "^6.2.9",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vite-node": "^6.0.0",
+    "vitest": "^5.1.2"
+  }
+}
