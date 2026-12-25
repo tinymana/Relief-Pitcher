@@ -6,6 +6,12 @@ describe('classic arcade', () => {
   it('ignores an accidental double tap at the start', () => { const m = mk('classic'); m.press(); run(m, 0.1); expect(m.press()).toBe(false); expect(m.state).toBe('windup'); });
   it('harder difficulties shrink the window', () => { for (let i = 1; i < WINDOWS.length; i++) expect(WINDOWS[i]).toBeLessThan(WINDOWS[i - 1]); });
 });
+describe('hold and release', () => {
+  it('letting go on the line is perfect; either side is signed', () => { for (const [d, f] of [[0, 0], [-0.15, -1], [0.15, 1]] as const) { const m = mk('classic'); m.press(); run(m, RELEASE_AT + d); expect(m.lift()).toBe(true); expect(Math.sign(m.exec!.timing)).toBe(f); } });
+  it('a quick tap keeps winding, then a second tap throws', () => { const m = mk('classic'); m.press(); run(m, 0.1); expect(m.lift()).toBe(false); expect(m.state).toBe('windup'); run(m, RELEASE_AT - 0.1); expect(m.press()).toBe(true); expect(m.exec!.timing).toBe(0); });
+  it('holding on too long throws late', () => { const m = mk('classic'); m.press(); run(m, 3); expect(m.state).toBe('done'); expect(m.exec!.timing).toBeGreaterThan(0.9); expect(m.lift()).toBe(false); });
+  it('the last moment to let go is on the bar', () => { for (let diff = 0; diff < 6; diff++) { const m = mk('classic', { diff }); expect(m.span).toBeGreaterThan(RELEASE_AT + m.win * m.dead); } });
+});
 describe('precision meter', () => { it('separates power, accuracy and timing', () => { const m = mk('meter'); m.press(); expect(m.state).toBe('power'); run(m, 0.425); m.press(); expect(m.state).toBe('accuracy'); run(m, 0.05); m.press(); run(m, RELEASE_AT); m.press(); expect(m.exec!.power).toBeCloseTo(0.5, 1); expect(m.exec!.accX).toBeLessThan(-0.7); expect(m.exec!.timing).toBe(0); }); });
 describe('advanced analog: touch', () => {
   const pull = (m: Mechanic) => { m.down(0, 0); for (let i = 1; i <= 10; i++) { m.move(0, -0.06 * i); m.update(0.005); } };

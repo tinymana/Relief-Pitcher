@@ -36,6 +36,8 @@ export async function loadAthletes(base: string): Promise<void> {
     const g = new THREE.BufferGeometry();
     const q = new Uint16Array(bin, e.pos, e.n * 4), p = new Float32Array(e.n * 3);
     for (let i = 0; i < e.n; i++) for (let a = 0; a < 3; a++) p[i * 3 + a] = e.lo[a] + (q[i * 4 + a] / 65535) * (e.hi[a] - e.lo[a]);
+    // Shin guards hug the knee instead of flaring past it in a crouch.
+    if (k.startsWith('shin')) { const sg = k === 'shinL' ? 1 : -1; for (let i = 0; i < e.n; i++) { const y = p[i * 3 + 1], c = 0.154 + ((0.575 - y) / 0.476) * 0.05, t = Math.max(0, Math.min(1, (y - 0.4) / 0.2)), x = sg * p[i * 3] - c; p[i * 3] = sg * (c + x * (1 - 0.32 * t)); p[i * 3 + 2] += 0.014 * t; } }
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bin, e.nrm, e.n * 4), 4, true));
     g.setAttribute('region', new THREE.BufferAttribute(new Uint8Array(bin, e.reg, e.n), 1));
@@ -69,7 +71,7 @@ function letterTexture(l: Look): THREE.CanvasTexture {
 export function clearLetterCache() { numberTexCache.forEach((t) => t.dispose()); numberTexCache.clear(); }
 
 const PAL_N = 16;
-export function makeMaterial(look: Look, skinned: boolean, batGloves?: string): THREE.MeshStandardMaterial {
+export function makeMaterial(look: Look, skinned: boolean, batGloves?: string, clip: [number, number] = [-9, 9]): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
   const C = (h: string) => new THREE.Color(h);
   const pal = Array.from({ length: PAL_N }, () => C('#888'));
@@ -80,21 +82,35 @@ export function makeMaterial(look: Look, skinned: boolean, batGloves?: string): 
     uPal: { value: pal }, uTrim: { value: C(look.trim) }, uAccent: { value: C(look.accent) }, uPin: { value: look.pinstripe },
     uTex: { value: skinned ? letterTexture(look) : null }, uBeard: { value: look.beard }, uEB: { value: look.eyeBlack ? 1 : 0 },
     uHead: { value: new THREE.Vector4(H.c[0], H.c[1], H.c[2], H.brow) }, uEye: { value: new THREE.Vector3(...H.eyes[0]) },
-    uGl: { value: batGloves ? C(batGloves) : C(look.skin) }, uDirt: { value: 0 }, uGs: { value: 0 },
+    uGl: { value: batGloves ? C(batGloves) : C(look.skin) }, uDirt: { value: 0 }, uGs: { value: 0 }, uHat: { value: 0 }, uClip: { value: new THREE.Vector2(...clip) },
     uHand: { value: new THREE.Vector3(...MAN.hands.L.o) }, uHandD: { value: new THREE.Vector3(...MAN.hands.L.d) },
   };
   m.userData.u = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float region; varying float vReg; varying vec3 vRest;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvReg = region; vRest = position;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+attribute float region; varying float vReg; varying vec3 vRest; varying float vArm; uniform float uHat; uniform vec4 uHead;`)
+      // Hair and scalp are pulled in under whatever is worn, so they never show through it.
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vReg = region; vRest = position; vArm = 0.;
+#ifdef USE_SKINNING
+for (int i = 0; i < 4; i++) { float b = skinIndex[i]; if ((b > 5.5 && b < 8.5) || (b > 13.5 && b < 16.5)) vArm += skinWeight[i]; }
+if (uHat > 0. && (region < .5 || abs(region - 8.) < .5)) { float lo = mix(1.783, 1.822, smoothstep(.02, .11, position.z)); float k = uHat * smoothstep(lo, lo + .010, position.y); transformed.x *= 1. - .075 * k; transformed.z = mix(transformed.z, uHead.z, .075 * k); transformed.y -= k * .16 * (position.y - lo); }
+#endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying float vReg; varying vec3 vRest;
+varying float vReg; varying vec3 vRest; varying float vArm; uniform vec2 uClip;
 uniform vec3 uPal[${PAL_N}]; uniform vec3 uTrim, uAccent, uEye, uGl, uHand, uHandD; uniform float uPin, uBeard, uEB, uDirt, uGs; uniform vec4 uHead; uniform sampler2D uTex;
-float ln(float d, float w){ float f = fwidth(d); return 1. - smoothstep(w - f, w + f, abs(d)); }
+// One pixel, in metres on the body. Taken once per fragment: per-line derivatives tear wherever a coordinate wraps.
+float gPx = .001; vec3 gDx = vec3(0.), gDy = vec3(0.);
+float lnf(float d, float w, float f){ return 1. - smoothstep(max(w - f, 0.), w + f, abs(d)); }
+float ln(float d, float w){ return lnf(d, w, gPx); }
+float stripe(float s, float per, float w){ float d = (fract(s / per + .5) - .5) * per; return mix(lnf(d, w, gPx) * min(1., w * 2.4 / gPx), 2. * w / per, smoothstep(per * .22, per * .5, gPx)); }
+vec4 ink(sampler2D t, vec2 uv, vec2 k){ return textureGrad(t, uv, gDx.xy * k, gDy.xy * k); }
 float fold(vec3 p){ return sin(p.x*31.+p.y*17.+2.*sin(p.y*13.+p.z*9.))*.5 + sin(p.y*41.-p.x*23.+p.z*29.+1.7*sin(p.x*19.))*.32 + sin(p.z*53.+p.y*37.)*.18; }
 float hash3(vec3 p){ return fract(sin(dot(p, vec3(12.99,78.23,37.72)))*43758.5453); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+gDx = dFdx(vRest); gDy = dFdy(vRest); gPx = clamp(.75 * max(length(gDx), length(gDy)), .00005, .05);
+if (vRest.y < uClip.x || vRest.y > uClip.y) discard;
 int rg = int(vReg + .5); vec3 col = uPal[rg]; vec3 P = vRest; float cloth = 0.; float rough = .82;
 if (rg == 0) { rough = .58;
   vec3 h = P - uHead.xyz; float ax = abs(P.x);
@@ -114,31 +130,33 @@ if (rg == 0) { rough = .58;
   vec3 q = vec3(abs(P.x), P.yz) - uHand; float al = dot(q, uHandD); if (P.y < 1.35 && al > -.045) { col = uGl; if (uGs * P.x > 0.) { col = uPal[11] * .7; } }
   if (P.y < 1.35 && al < -.055 && al > -.12) { col = mix(col, uPal[9], ${batGloves ? '1.' : '0.'}); }
 } else if (rg == 1) { cloth = 1.; rough = .9;
-  float ang = atan(P.x, P.z + .02); float ax = abs(P.x); bool torso = ax < .235 || P.y < 1.33;
-  float s = torso ? ang * .165 : P.z + (ax*.6 + P.y*.6)*.0; float per = .040; float d = (fract(s/per + .5) - .5)*per; col = mix(col, uTrim, ln(d, .0011) * uPin);
+  float ax = abs(P.x); bool torso = vArm < .5; float sd;
+  if (torso) { float a = mix(.162, .206, smoothstep(1.32, 1.43, P.y)), z = P.z - .03; float flatS = asin(clamp(P.x / a, -.99, .99)), side = sign(P.x) * atan(ax / a, abs(z) / .125); sd = mix(flatS, side, smoothstep(.72, .92, ax / a) * (1. - smoothstep(1.44, 1.52, P.y))) * .19; }
+  else sd = atan(P.z - .02, (ax - .206) * .757 + (P.y - 1.523) * .653) * (.040 * 11. / 6.28319);
+  col = mix(col, uTrim, stripe(sd, .040, .0011) * uPin); col *= 1. - .22 * lnf(vArm - .5, .010, .012);
   float al = ((ax-.206)*.182 + (1.523 - P.y)*.211)/.2787; if (!torso) { col = mix(col, uTrim, ln(al - .212, .0065)); col = mix(col, uAccent, ln(al - .199, .0028)); }
   if (P.z > 0. && torso) { col = mix(col, uTrim, ln(ax - .0165, .0028) * (1.-uPin)); float by = fract(P.y/.092)*.092 - .046; float bt = length(vec2(P.x, by)); col = mix(col, vec3(.86), smoothstep(.0062,.0050,bt)); col *= 1. - .25*ln(P.x - .012, .0012);
-    vec2 w = vec2((P.x + .175)/.35, (P.y - 1.29)/.125); if (w.x>0.&&w.x<1.&&w.y>0.&&w.y<1.) { vec4 t = texture2D(uTex, vec2(.5+w.x*.5, .53+w.y*.47)); col = mix(col, t.rgb, t.a); }
-    vec2 n = vec2((P.x + -.045)/.11, (P.y - 1.155)/.115); if (n.x>0.&&n.x<1.&&n.y>0.&&n.y<1.) { vec4 t = texture2D(uTex, vec2(.77+n.x*.21, .06+n.y*.48)); col = mix(col, t.rgb, t.a); } }
-  if (P.z < .02 && torso) { vec2 w = vec2((.155 - P.x)/.31, (P.y - 1.165)/.33); if (w.x>0.&&w.x<1.&&w.y>0.&&w.y<1.) { vec4 t = texture2D(uTex, vec2(w.x*.5, w.y)); col = mix(col, t.rgb, t.a); } }
-  float nk = length(vec2(P.x, (P.z-.0)*.9)); if (P.y > 1.52 && nk < .098) col = mix(col, uTrim, ln(nk-.093,.0035));
+    vec2 w = vec2((P.x + .175)/.35, (P.y - 1.29)/.125); if (w.x>0.&&w.x<1.&&w.y>0.&&w.y<1.) { vec4 t = ink(uTex, vec2(.5+w.x*.5, .53+w.y*.47), vec2(1.43, 3.76)); col = mix(col, t.rgb, t.a); }
+    vec2 n = vec2((P.x + -.045)/.11, (P.y - 1.155)/.115); if (n.x>0.&&n.x<1.&&n.y>0.&&n.y<1.) { vec4 t = ink(uTex, vec2(.77+n.x*.21, .06+n.y*.48), vec2(1.91, 4.17)); col = mix(col, t.rgb, t.a); } }
+  if (P.z < .02 && torso) { vec2 w = vec2((.155 - P.x)/.31, (P.y - 1.165)/.33); if (w.x>0.&&w.x<1.&&w.y>0.&&w.y<1.) { vec4 t = ink(uTex, vec2(w.x*.5, w.y), vec2(1.61, 3.03)); col = mix(col, t.rgb, t.a); } }
+  float nz = P.z - .037, rim = 1.6605 - nz*nz*(nz < 0. ? 4.3 : 8.7); if (ax < .098) col = mix(col, uTrim, smoothstep(-.0125 - gPx, -.0125 + gPx, P.y - rim));
 } else if (rg == 2) { cloth = 1.; rough = .9;
-  float ax = abs(P.x) - mix(.204,.112,clamp((P.y-.1)/.94,0.,1.)); float ang = atan(ax, P.z - .01); float s = ang * mix(.055,.095,clamp((P.y-.2)/.7,0.,1.)); float per=.040; float d=(fract(s/per+.5)-.5)*per; col = mix(col, uTrim, ln(d,.0011)*uPin);
-  if (uPin < .5) col = mix(col, uTrim, ln(ang - 1.57, .11)); 
+  float ax = abs(P.x) - mix(.204,.112,clamp((P.y-.1)/.94,0.,1.)); float ang = atan(ax, P.z - .01); float rr = mix(.055,.095,clamp((P.y-.2)/.7,0.,1.)); col = mix(col, uTrim, stripe(ang * rr, rr * 6.28319 / 14., .0011)*uPin);
+  if (uPin < .5) col = mix(col, uTrim, ln((ang - 1.57) * rr, .11 * rr)); 
   col = mix(col, uPal[3], step(${MAN.waist.toFixed(4)} - .026, P.y) * step(P.y, ${MAN.waist.toFixed(4)} + .02) * 0.);
   float dn = smoothstep(.1,.7, fold(P*.6+3.)+ .35*hash3(floor(P*300.)) ) * smoothstep(.95,.5,P.y); col = mix(col, vec3(.36,.20,.12), dn * uDirt);
 } else if (rg == 3) { rough = .45; if (P.z > .05 && abs(P.x) < .021) { col = vec3(.62,.60,.55); rough=.3; } }
 else if (rg == 4) { rough = .5; col = mix(col, uAccent, ln(P.y - .062 - .25*(P.z), .006)*.9); }
-else if (rg == 6) { cloth=.3; float a = atan(P.x, P.z - uHead.z); float sd = (fract(a/1.0472 + .5) - .5) * 1.0472; col *= 1. - .35*ln(sd, .012); vec2 e = abs(vec2(P.x, P.y - uHead.w - .046)); if (P.z > uHead.z) { float r = e.x + e.y; float g = smoothstep(.034,.0315,r)*smoothstep(.021,.0235,r) + smoothstep(.013,.0105,r); col = mix(col, uAccent, g); } }
+else if (rg == 6) { cloth=.3; float a = atan(P.x, P.z - uHead.z); float sd = (fract(a/1.0472 + .5) - .5) * 1.0472; col *= 1. - .35*ln(sd * .085, .001); vec2 e = abs(vec2(P.x, P.y - uHead.w - .046)); if (P.z > uHead.z) { float r = e.x + e.y; float g = smoothstep(.034,.0315,r)*smoothstep(.021,.0235,r) + smoothstep(.013,.0105,r); col = mix(col, uAccent, g); } }
 else if (rg == 7) { col *= .95; }
-else if (rg == 8) { rough=.7; col *= .8 + .35*sin(P.x*420.+sin(P.y*60.)*3.)*sin(P.y*160.+P.z*230.); }
+else if (rg == 8) { rough=.7; float fade = smoothstep(1.688, 1.716, P.y + .004*hash3(floor(P*700.))); col = mix(mix(uPal[0], uPal[8], .3) * .85, max(col, vec3(.018,.014,.012)), fade); col *= 1. + fade * (.3*sin(P.x*420.+sin(P.y*60.)*3.)*sin(P.y*160.+P.z*230.) - .15); }
 else if (rg == 10) { rough=.15; vec2 e = vec2(abs(P.x)-uEye.x, P.y-uEye.y); float r=length(e); col = mix(col, vec3(.16,.09,.05), smoothstep(.0062,.0056,r)); col = mix(col, vec3(.01), smoothstep(.0030,.0024,r)); }
 else if (rg == 11) { rough=.62; cloth=.5; col *= .85+.2*hash3(floor(P*500.)); }
 else if (rg == 12) { rough=.22; } else if (rg == 13) { rough=.35; } else if (rg == 14) { rough=.6; col = mix(col, uTrim, .5*ln((fract(P.y/.062)-.5)*.062,.0025)); }
 diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if (cloth > 0.) { float e = .004; float f0 = fold(vRest); vec3 g = vec3(fold(vRest+vec3(e,0.,0.))-f0, fold(vRest+vec3(0.,e,0.))-f0, fold(vRest+vec3(0.,0.,e))-f0)/e; normal = normalize(normal - (viewMatrix*vec4(g,0.)).xyz * .0055 * cloth); }`);
+cloth *= 1. - smoothstep(.002, .007, gPx); if (cloth > 0.) { float e = .004; float f0 = fold(vRest); vec3 g = vec3(fold(vRest+vec3(e,0.,0.))-f0, fold(vRest+vec3(0.,e,0.))-f0, fold(vRest+vec3(0.,0.,e))-f0)/e; normal = normalize(normal - (viewMatrix*vec4(g,0.)).xyz * .0055 * cloth); }`);
   };
   m.customProgramCacheKey = () => 'athlete' + (batGloves ? 'g' : '');
   return m;
@@ -198,11 +216,11 @@ export class Athlete {
   bone(n: string) { return this.bones[boneIdx[n]]; }
   wear(...gs: Gear[]) {
     for (const g of gs) {
-      const m = new THREE.Mesh(geos[g], makeMaterial(this.look, false)); m.castShadow = true; m.frustumCulled = false;
+      const m = new THREE.Mesh(geos[g], makeMaterial(this.look, false, undefined, g.startsWith('shin') ? [0.128, 0.612] : undefined)); m.castShadow = true; m.frustumCulled = false;
       const b = MAN.bones[boneIdx[GEAR_BONE[g]]].pos;
       if (g === 'bat') { this.bat = m; this.root.add(m); (m.material as THREE.MeshStandardMaterial).userData.u.uPal.value[11] = new THREE.Color('#b98a55'); }
       else { m.position.set(-b[0], -b[1], -b[2]); this.bone(GEAR_BONE[g]).add(m); }
-      this.gear[g] = m; if (/^(glove|mitt)/.test(g)) this.mat.userData.u.uGs.value = g.endsWith('L') ? 1 : -1;
+      this.gear[g] = m; if (/^(cap|helmet|mask)/.test(g)) this.mat.userData.u.uHat.value = 1; if (/^(glove|mitt)/.test(g)) this.mat.userData.u.uGs.value = g.endsWith('L') ? 1 : -1;
     }
     return this;
   }

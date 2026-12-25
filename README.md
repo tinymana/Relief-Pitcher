@@ -17,7 +17,7 @@ Play: https://tinymana.github.io/Relief-Pitcher/
 | | Touch | Keyboard and mouse | Xbox / PlayStation |
 | --- | --- | --- | --- |
 | Aim | Drag above the controls, or tap a spot | Drag, or arrows / WASD | Left stick or d-pad |
-| Throw, set, release | Throw button, then tap anywhere | Space | A / ✕, or right trigger |
+| Throw, set, release | Hold Throw, let go on the line (or tap twice) | Hold and release Space | A / ✕, or right trigger |
 | Pick a pitch | Tap it | 1 to 7, Q and E | Bumpers |
 | Take the sign / shake off | Buttons | F / G | X, Y / □, △ |
 | Camera / pause | Buttons | C / Esc | View, Menu / Share, Options |
