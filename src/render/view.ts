@@ -86,7 +86,7 @@ export class GameView {
 
   // ---- frame ------------------------------------------------------------------------------------
   update(dtReal: number) {
-    if (!this.stadium) return; const dt = Math.min(0.05, dtReal) * this.speed; this.time += dt; if (this.intro > 0) this.intro -= dtReal; this.stadium.tick(dt, this.cheer);
+    if (!this.stadium) return; dtReal = Math.max(0, dtReal); const dt = Math.min(0.05, dtReal) * this.speed; this.time += dt; if (this.intro > 0) this.intro -= dtReal; this.stadium.tick(dt, this.cheer);
     if (this.replay) { this.replay.t += dt * 0.32; this.runReplay(); if (this.replay && this.replay.t * 3 > this.replay.dur) { this.stopReplay(); this.onEvent('replayEnd'); } }
     else { if (this.windup >= 0) this.windup += dt; this.animPitcher(dt); this.animBatter(dt); this.animCatcher(dt); this.animUmp(dt); if (this.anim) this.runAnim(dt); this.fielders.forEach((f) => this.animField(f, dt)); this.runners.forEach((r) => r && !this.runs.some((x) => x.ac === r) && this.idle(r, dt)); this.runs.forEach((x) => this.animRun(x, dt)); }
     this.placeBall(); for (const p of this.puffs) { p.l -= dt; p.v.y -= 4 * dt; p.m.position.addScaledVector(p.v, dt); p.m.scale.multiplyScalar(1 + dt * 3); (p.m.material as THREE.MeshStandardMaterial).opacity = Math.max(0, p.l); if (p.l <= 0) { this.scene.remove(p.m); (p.m.material as THREE.Material).dispose(); } } this.puffs = this.puffs.filter((p) => p.l > 0); this.camera(dtReal);
@@ -168,7 +168,7 @@ export class GameView {
   private shot(): { p: THREE.Vector3; l: THREE.Vector3; f: number; k: number } {
     const pt = this.portrait, A = this.anim, rs = this.ps?.throws === 'R' ? 1 : -1; if (this.intro > 0) { const a = 2.4 + this.time * 0.06; return { p: V3(Math.sin(a) * 58, 30, Math.cos(a) * 58 + 26), l: V3(0, 3, 24), f: pt ? 62 : 46, k: 99 }; }
     if (this.replay) { const t = this.replay.t, fl = this.replay.step.out.flight!; if (t < 0.02) return { p: V3(rs * -4.2, 1.9, MOUND - 5.2), l: V3(0, 1.35, MOUND - 1), f: pt ? 46 : 30, k: 99 }; void fl; return { p: V3(-0.55, 1.62, -3.4), l: V3(0.05, 1.05, 6), f: pt ? 46 : 30, k: 99 }; }
-    if (A && A.playT > 0.12 && A.step.out.play && !['FOUL'].includes(A.step.out.play.kind)) { const b = this.ballPos, pl = A.step.out.play, far = pl.dist; const inf = pl.fielder < 6 && pl.kind !== 'HR'; const L = V3(b.x * 0.86, Math.max(0.6, b.y * (inf ? 0.6 : 0.85)), b.z * 0.9 + 1.5); return { p: V3(b.x * 0.18, inf ? 7.5 : 11, -15), l: L, f: (pt ? 1.55 : 1) * (inf ? 25 : cl(34 - far * 0.13, 15, 34)), k: 5 }; }
+    if (A && A.playT > 0.12 && A.step.out.play && !['FOUL'].includes(A.step.out.play.kind)) { const b = this.ballPos, pl = A.step.out.play, far = pl.dist; const inf = pl.fielder < 6 && pl.kind !== 'HR'; const L = V3(b.x * 0.86, Math.max(0.6, b.y * (inf ? 0.6 : 0.85)), b.z * 0.9 + 1.5); return { p: V3(b.x * 0.18, inf ? 7.5 : 11, -15), l: L, f: (pt ? 1.3 : 1) * (inf ? 25 : cl(34 - far * 0.13, 15, 34)), k: 5 }; }
     if (A && (A.step.wild || A.step.steal) && A.playT > 0) return { p: V3(0, 8, -16), l: V3(0, 0.5, 16), f: pt ? 62 : 40, k: 4 };
     if (this.pitcher?.mode === 'react') { const h = this.pitcher.a.root.position; return { p: V3(-2.6, 1.55, h.z - 4.6), l: V3(0.1, 1.45, h.z), f: pt ? 34 : 24, k: 99 }; }
     const zy = this.bat ? (zoneOf(this.bat.height).lo + zoneOf(this.bat.height).hi) / 2 : 0.8;
